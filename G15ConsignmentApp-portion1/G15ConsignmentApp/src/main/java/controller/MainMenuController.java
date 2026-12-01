@@ -6,6 +6,8 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import model.StoreModel;
 import view.StoreView;
+import model.PlacementModel;
+import view.PlacementView;
 
 public class MainMenuController implements ActionListener {
     private final MainMenuView view;

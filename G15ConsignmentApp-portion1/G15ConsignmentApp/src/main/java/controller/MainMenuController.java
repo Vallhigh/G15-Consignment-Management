@@ -8,6 +8,8 @@ import model.StoreModel;
 import view.StoreView;
 import model.PlacementModel;
 import view.PlacementView;
+import model.ProductModel;
+import view.ProductView;
 
 public class MainMenuController implements ActionListener {
     private final MainMenuView view;
@@ -32,8 +34,14 @@ public class MainMenuController implements ActionListener {
 
                 storeView.setVisible(true);
             }
+            case "Products" -> {
+                ProductView productView = new ProductView();
+                ProductModel productModel = new ProductModel();
 
-            case "Products" -> view.showComingSoon("Product Management");
+                new ProductController(productView, productModel);
+
+                productView.setVisible(true);
+            }
             case "Placements" -> view.showComingSoon("Placement Management");
             case "Movements" -> view.showComingSoon("Sales and Returns");
             case "Remittances" -> view.showComingSoon("Remittance Management");

@@ -22,6 +22,7 @@ import controller.MovementController;
 import controller.PlacementController;
 import model.Report3Model;
 import view.Report3View;
+import controller.Report3Controller;
 
 public class MainMenuController implements ActionListener {
     private final MainMenuView view;

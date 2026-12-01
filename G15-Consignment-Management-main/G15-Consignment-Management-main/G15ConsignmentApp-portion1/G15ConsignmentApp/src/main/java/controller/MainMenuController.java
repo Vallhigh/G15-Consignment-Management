@@ -20,6 +20,8 @@ import model.PlacementModel;
 import view.PlacementView;
 import controller.MovementController;
 import controller.PlacementController;
+import model.Report3Model;
+import view.Report3View;
 
 public class MainMenuController implements ActionListener {
     private final MainMenuView view;

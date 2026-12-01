@@ -9,5 +9,4 @@ GROUP 15 - FIRST PORTION: PROJECT FOUNDATION
       mvn clean compile
       mvn exec:java
 
-The menu buttons are temporary navigation placeholders. We will connect each to its actual module in later portions.
 The code follows the reference project's MVC separation: view, controller, model, and util/DBConnector.

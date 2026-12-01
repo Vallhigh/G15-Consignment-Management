@@ -211,39 +211,41 @@ public class ProductModel {
     }
 
     // Retrieve placement references for a selected product
-    public List<Placement> getPlacementsByProduct(String prodCode)
-            throws SQLException {
 
-        List<Placement> placements = new ArrayList<>();
+public List<Placement> getPlacementsByProduct(String prodCode)
+        throws SQLException {
 
-        String sql = """
-            SELECT place_no, delivref, store_no, placedt, qty, refprice
-            FROM placements
-            WHERE prodcode = ?
-            ORDER BY placedt DESC, place_no
-            """;
+    List<Placement> placements = new ArrayList<>();
 
-        try (Connection conn = DBConnector.getConnection();
-            PreparedStatement pstmt = conn.prepareStatement(sql)) {
+    String sql = """
+        SELECT place_no, delivref, store_no, placedt, qty, refprice
+        FROM v_placements
+        WHERE prodcode = ?
+        ORDER BY placedt DESC, place_no
+        """;
 
-            pstmt.setString(1, prodCode);
+    try (Connection conn = DBConnector.getConnection();
+         PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            try (ResultSet rs = pstmt.executeQuery()) {
-                while (rs.next()) {
-                    placements.add(new Placement(
-                            rs.getString("place_no"),
-                            rs.getString("delivref"),
-                            rs.getString("store_no"),
-                            rs.getDate("placedt").toLocalDate(),
-                            rs.getInt("qty"),
-                            rs.getBigDecimal("refprice")
-                    ));
-                }
+        pstmt.setString(1, prodCode);
+
+        try (ResultSet rs = pstmt.executeQuery()) {
+            while (rs.next()) {
+                placements.add(new Placement(
+                    rs.getString("place_no"),
+                    rs.getString("delivref"),
+                    rs.getString("store_no"),
+                    rs.getDate("placedt").toLocalDate(),
+                    rs.getInt("qty"),
+                    rs.getBigDecimal("refprice")
+                ));
             }
         }
+    }
 
     return placements;
 }
+
 
     // Validate product information
     private void validateProduct(Product product) {

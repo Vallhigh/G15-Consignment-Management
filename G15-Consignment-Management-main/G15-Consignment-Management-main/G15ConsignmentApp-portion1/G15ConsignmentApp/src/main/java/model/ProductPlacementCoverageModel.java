@@ -51,7 +51,7 @@ public class ProductPlacementCoverageModel {
                 COUNT(DISTINCT pl.store_no) AS receiving_store_count,
                 COALESCE(SUM(pl.qty), 0) AS total_qty_placed
             FROM products p
-            LEFT JOIN placements pl
+            LEFT JOIN v_placements pl
                 ON p.prodcode = pl.prodcode
                 AND pl.placedt BETWEEN ? AND ?
                 AND (? = '' OR pl.store_no = ?)

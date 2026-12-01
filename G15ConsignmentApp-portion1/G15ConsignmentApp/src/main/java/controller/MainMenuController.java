@@ -16,6 +16,9 @@ import model.ProductPlacementCoverageModel;
 import view.ProductPlacementCoverageView;
 import controller.ProductPlacementCoverageController;
 import javax.swing.JOptionPane;
+import model.PlacementModel;
+import view.PlacementView;
+import controller.MovementController;
 
 public class MainMenuController implements ActionListener {
     private final MainMenuView view;

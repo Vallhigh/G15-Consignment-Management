@@ -10,16 +10,45 @@ import java.util.List;
 
 public class Report1Model {
 
+    public static class ReportRow {
+        public final String storeNo;
+        public final String storeName;
+        public final String cityName;
+        public final String storeStatus;
+        public final int placementLineCount;
+        public final int deliveryCount;
+        public final int productCount;
+
+        public ReportRow(
+                String storeNo,
+                String storeName,
+                String cityName,
+                String storeStatus,
+                int placementLineCount,
+                int deliveryCount,
+                int productCount) {
+
+            this.storeNo = storeNo;
+            this.storeName = storeName;
+            this.cityName = cityName;
+            this.storeStatus = storeStatus;
+            this.placementLineCount = placementLineCount;
+            this.deliveryCount = deliveryCount;
+            this.productCount = productCount;
+        }
+    }
+
     public List<ReportRow> generateReport(
             LocalDate startDate,
             LocalDate endDate,
             String storeNo,
-            String city,
-            String status,
+            String cityName,
+            String storeStatus,
             int minimumLines) throws SQLException {
 
         if (startDate == null || endDate == null) {
-            throw new IllegalArgumentException("Both dates are required.");
+            throw new IllegalArgumentException(
+                    "Both placement dates are required.");
         }
 
         if (startDate.isAfter(endDate)) {
@@ -29,81 +58,85 @@ public class Report1Model {
 
         if (minimumLines < 0) {
             throw new IllegalArgumentException(
-                    "Minimum lines cannot be negative.");
+                    "Minimum placement lines cannot be negative.");
         }
 
         StringBuilder sql = new StringBuilder("""
             SELECT
                 s.store_no,
                 s.storname,
-                s.cityname,
+                c.cityname,
                 s.storest,
-                COUNT(p.place_no) AS placement_lines,
-                COUNT(DISTINCT p.delivref) AS delivery_count,
+                COUNT(p.place_no) AS placement_line_count,
+                COUNT(DISTINCT d.delivref) AS delivery_count,
                 COUNT(DISTINCT p.prodcode) AS product_count
             FROM stores s
+            INNER JOIN cities c
+                ON c.citycode = s.citycode
+            LEFT JOIN deliveries d
+                ON d.store_no = s.store_no
+                AND d.delivdt >= ?
+                AND d.delivdt < DATE_ADD(?, INTERVAL 1 DAY)
             LEFT JOIN placements p
-                ON s.store_no = p.store_no
-                AND p.placedt BETWEEN ? AND ?
+                ON p.delivref = d.delivref
             WHERE s.regdate <= ?
             """);
 
-        if (storeNo != null && !storeNo.isBlank()) {
+        List<Object> params = new ArrayList<>();
+
+        params.add(Date.valueOf(startDate));
+        params.add(Date.valueOf(endDate));
+        params.add(Date.valueOf(endDate));
+
+        if (hasText(storeNo)) {
             sql.append(" AND s.store_no = ?");
+            params.add(storeNo.trim());
         }
 
-        if (city != null && !city.isBlank()) {
-            sql.append(" AND s.cityname = ?");
+        if (hasText(cityName)) {
+            sql.append(" AND c.cityname = ?");
+            params.add(cityName.trim());
         }
 
-        if (status != null && !status.isBlank()) {
+        if (hasText(storeStatus)
+                && !"All".equalsIgnoreCase(storeStatus.trim())) {
             sql.append(" AND s.storest = ?");
+            params.add(storeStatus.trim());
         }
 
         sql.append("""
             GROUP BY
                 s.store_no,
                 s.storname,
-                s.cityname,
+                c.cityname,
                 s.storest
             HAVING COUNT(p.place_no) >= ?
-            ORDER BY placement_lines DESC, s.store_no ASC
+            ORDER BY
+                placement_line_count DESC,
+                s.store_no ASC
             """);
 
-        List<ReportRow> results = new ArrayList<>();
+        params.add(minimumLines);
 
-        try (Connection conn = DBConnector.getConnection();
+        List<ReportRow> rows = new ArrayList<>();
+
+        try (Connection con = DBConnector.getConnection();
              PreparedStatement ps =
-                     conn.prepareStatement(sql.toString())) {
+                     con.prepareStatement(sql.toString())) {
 
-            int index = 1;
-
-            ps.setDate(index++, Date.valueOf(startDate));
-            ps.setDate(index++, Date.valueOf(endDate));
-            ps.setDate(index++, Date.valueOf(endDate));
-
-            if (storeNo != null && !storeNo.isBlank()) {
-                ps.setString(index++, storeNo);
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
             }
-
-            if (city != null && !city.isBlank()) {
-                ps.setString(index++, city);
-            }
-
-            if (status != null && !status.isBlank()) {
-                ps.setString(index++, status);
-            }
-
-            ps.setInt(index, minimumLines);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 while (rs.next()) {
-                    results.add(new ReportRow(
+                    rows.add(new ReportRow(
                             rs.getString("store_no"),
                             rs.getString("storname"),
                             rs.getString("cityname"),
                             rs.getString("storest"),
-                            rs.getInt("placement_lines"),
+                            rs.getInt("placement_line_count"),
                             rs.getInt("delivery_count"),
                             rs.getInt("product_count")
                     ));
@@ -111,34 +144,10 @@ public class Report1Model {
             }
         }
 
-        return results;
+        return rows;
     }
 
-    public static class ReportRow {
-        public final String storeNo;
-        public final String storeName;
-        public final String cityName;
-        public final String status;
-        public final int placementLines;
-        public final int deliveryCount;
-        public final int productCount;
-
-        public ReportRow(
-                String storeNo,
-                String storeName,
-                String cityName,
-                String status,
-                int placementLines,
-                int deliveryCount,
-                int productCount) {
-
-            this.storeNo = storeNo;
-            this.storeName = storeName;
-            this.cityName = cityName;
-            this.status = status;
-            this.placementLines = placementLines;
-            this.deliveryCount = deliveryCount;
-            this.productCount = productCount;
-        }
+    private boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 }

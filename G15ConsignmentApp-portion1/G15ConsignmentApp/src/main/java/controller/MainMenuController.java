@@ -6,10 +6,10 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import model.StoreModel;
 import view.StoreView;
-import model.PlacementModel;
-import view.PlacementView;
-import model.ProductModel;
-import view.ProductView;
+import model.MovementModel;
+import view.MovementView;
+import model.RemittanceModel;
+import view.RemittanceView;
 
 public class MainMenuController implements ActionListener {
     private final MainMenuView view;
@@ -34,17 +34,21 @@ public class MainMenuController implements ActionListener {
 
                 storeView.setVisible(true);
             }
-            case "Products" -> {
-                ProductView productView = new ProductView();
-                ProductModel productModel = new ProductModel();
 
-                new ProductController(productView, productModel);
-
-                productView.setVisible(true);
-            }
+            case "Products" -> view.showComingSoon("Product Management");
             case "Placements" -> view.showComingSoon("Placement Management");
-            case "Movements" -> view.showComingSoon("Sales and Returns");
-            case "Remittances" -> view.showComingSoon("Remittance Management");
+            case "Movements" -> {
+                MovementView movementView = new MovementView();
+                MovementModel movementModel = new MovementModel();
+                new MovementController(movementView, movementModel);
+                movementView.setVisible(true);
+            }
+            case "Remittances" -> {
+                RemittanceView remittanceView = new RemittanceView();
+                RemittanceModel remittanceModel = new RemittanceModel();
+                new RemittanceController(remittanceView, remittanceModel);
+                remittanceView.setVisible(true);
+            }
             case "Reports" -> view.showComingSoon("Reports");
             default -> { }
         }

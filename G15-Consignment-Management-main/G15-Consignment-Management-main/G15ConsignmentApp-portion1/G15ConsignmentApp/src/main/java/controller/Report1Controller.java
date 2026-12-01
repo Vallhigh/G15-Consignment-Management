@@ -16,7 +16,10 @@ public class Report1Controller implements ActionListener {
     private final Report1View view;
     private final Report1Model model;
 
-    public Report1Controller(Report1View view, Report1Model model) {
+    public Report1Controller(
+            Report1View view,
+            Report1Model model) {
+
         this.view = view;
         this.model = model;
 
@@ -28,11 +31,14 @@ public class Report1Controller implements ActionListener {
 
         switch (e.getActionCommand()) {
 
-            case "Generate" -> generateReport();
+            case "Generate" ->
+                    generateReport();
 
-            case "Clear" -> view.clearFilters();
+            case "Clear" ->
+                    view.clearFilters();
 
-            case "Back" -> view.dispose();
+            case "Back" ->
+                    view.dispose();
         }
     }
 
@@ -45,49 +51,34 @@ public class Report1Controller implements ActionListener {
             LocalDate endDate =
                     LocalDate.parse(view.getEndDate());
 
-            String storeNo = view.getStoreNumber();
-            String city = view.getCity();
-            String status = view.getStatus();
+            int minimumLines =
+                    Integer.parseInt(view.getMinimumLines());
 
-            int minimumLines = Integer.parseInt(
-                    view.getMinimumLines()
-            );
-
-            if (minimumLines < 0) {
-                view.showMessage(
-                        "Minimum placement lines cannot be negative."
-                );
-                return;
-            }
-
-            List<ReportRow> results = model.generateReport(
+            List<ReportRow> rows = model.generateReport(
                     startDate,
                     endDate,
-                    storeNo,
-                    city,
-                    status,
+                    view.getStoreNo(),
+                    view.getCityName(),
+                    view.getStoreStatus(),
                     minimumLines
             );
 
-            view.displayResults(results);
+            view.displayResults(rows);
 
-            if (results.isEmpty()) {
+            if (rows.isEmpty()) {
                 view.showMessage(
-                        "No stores matched the selected report filters."
-                );
+                        "No registered stores matched the selected filters.");
             }
 
         } catch (DateTimeParseException ex) {
 
             view.showMessage(
-                    "Please enter valid dates in YYYY-MM-DD format."
-            );
+                    "Enter valid dates using YYYY-MM-DD.");
 
         } catch (NumberFormatException ex) {
 
             view.showMessage(
-                    "Minimum placement lines must be a whole number."
-            );
+                    "Minimum placement lines must be a whole number.");
 
         } catch (IllegalArgumentException ex) {
 
@@ -96,8 +87,8 @@ public class Report1Controller implements ActionListener {
         } catch (Exception ex) {
 
             view.showMessage(
-                    "Unable to generate report: " + ex.getMessage()
-            );
+                    "Unable to generate Report 1: " + ex.getMessage());
+
             ex.printStackTrace();
         }
     }

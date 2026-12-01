@@ -1,3 +1,4 @@
+
 package view;
 
 import model.ProductModel;
@@ -44,9 +45,6 @@ public class ProductView extends JFrame {
 
     private DefaultTableModel tableModel;
     private JTable productTable;
-
-    private DefaultTableModel placementTableModel;
-    private JTable placementTable;
 
     public ProductView() {
 
@@ -147,43 +145,10 @@ public class ProductView extends JFrame {
 
         searchPanel.add(searchButtons, BorderLayout.EAST);
 
-        // PLACEMENT REFERENCES TABLE
-        String[] placementColumns = {
-                "Placement No.",
-                "Delivery Ref.",
-                "Store No.",
-                "Placement Date",
-                "Quantity",
-                "Reference Price"
-        };
-
-        placementTableModel =
-            new DefaultTableModel(placementColumns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-
-        placementTable = new JTable(placementTableModel);
-        placementTable.setRowHeight(25);
-
-        JScrollPane placementScroll = new JScrollPane(placementTable);
-        placementScroll.setBorder(
-            BorderFactory.createTitledBorder("Product Placement References")
-    );
-
-        // RIGHT SIDE
         JPanel right = new JPanel(new BorderLayout(8, 8));
         right.setOpaque(false);
-
-        JPanel tables = new JPanel(new GridLayout(2, 1, 8, 8));
-        tables.setOpaque(false);
-        tables.add(scroll);
-        tables.add(placementScroll);
-
         right.add(searchPanel, BorderLayout.NORTH);
-        right.add(tables, BorderLayout.CENTER);
+        right.add(scroll, BorderLayout.CENTER);
 
         root.add(left, BorderLayout.WEST);
         root.add(right, BorderLayout.CENTER);
@@ -336,22 +301,5 @@ public class ProductView extends JFrame {
 
     public void setProductCodeEditable(boolean editable) {
         prodCodeField.setEditable(editable);
-    }
-
-    public void displayPlacements(
-        List<ProductModel.Placement> placements) {
-
-        placementTableModel.setRowCount(0);
-
-        for (ProductModel.Placement p : placements) {
-            placementTableModel.addRow(new Object[]{
-                    p.placeNo,
-                    p.deliveryRef,
-                    p.storeNo,
-                    p.placementDate,
-                    p.quantity,
-                p.referencePrice
-            });
-        }
     }
 }

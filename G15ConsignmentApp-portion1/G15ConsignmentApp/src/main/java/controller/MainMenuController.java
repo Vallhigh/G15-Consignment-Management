@@ -10,15 +10,6 @@ import model.MovementModel;
 import view.MovementView;
 import model.RemittanceModel;
 import view.RemittanceView;
-import model.ProductModel;
-import view.ProductView;
-import model.ProductPlacementCoverageModel;
-import view.ProductPlacementCoverageView;
-import controller.ProductPlacementCoverageController;
-import javax.swing.JOptionPane;
-import model.PlacementModel;
-import view.PlacementView;
-import controller.MovementController;
 
 public class MainMenuController implements ActionListener {
     private final MainMenuView view;
@@ -43,14 +34,8 @@ public class MainMenuController implements ActionListener {
 
                 storeView.setVisible(true);
             }
-            case "Products" -> {
-                ProductView productView = new ProductView();
-                ProductModel productModel = new ProductModel();
 
-                new ProductController(productView, productModel);
-
-                productView.setVisible(true);
-            }
+            case "Products" -> view.showComingSoon("Product Management");
             case "Placements" -> view.showComingSoon("Placement Management");
             case "Movements" -> {
                 MovementView movementView = new MovementView();

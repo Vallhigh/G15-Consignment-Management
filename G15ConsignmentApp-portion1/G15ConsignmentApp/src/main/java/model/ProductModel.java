@@ -1,22 +1,36 @@
-
 package model;
 
 import util.DBConnector;
-import java.sql.*;
+
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
 public class ProductModel {
 
-    // Retrieve all products
-    public List<Product> getAllProducts() throws SQLException {
-
-        List<Product> products = new ArrayList<>();
-
-        String sql = """
-            SELECT * FROM products
-            ORDER BY category, prodname, prodcode
+    private static final String PRODUCT_SELECT = """
+            SELECT
+                p.prodcode,
+                p.prodname,
+                pc.category_label AS category,
+                u.unit_label AS unit,
+                p.listprc,
+                ps.status_label AS prod_state,
+                p.regdate
+            FROM products p
+            JOIN product_category pc ON pc.category_code = p.category_code
+            JOIN count_unit u ON u.unit_code = p.unit_code
+            JOIN product_status ps ON ps.status_code = p.prod_status_code
             """;
+
+    public List<Product> getAllProducts() throws SQLException {
+        List<Product> products = new ArrayList<>();
+        String sql = PRODUCT_SELECT + " ORDER BY pc.category_label, p.prodname, p.prodcode";
 
         try (Connection conn = DBConnector.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql);
@@ -30,21 +44,20 @@ public class ProductModel {
         return products;
     }
 
-    // Search products by code, name, category, unit, or status
-    public List<Product> searchProducts(String keyword)
-            throws SQLException {
-
+    public List<Product> searchProducts(String keyword) throws SQLException {
         List<Product> products = new ArrayList<>();
 
-        String sql = """
-            SELECT * FROM products
-            WHERE prodcode LIKE ?
-               OR prodname LIKE ?
-               OR category LIKE ?
-               OR unit LIKE ?
-               OR prodst LIKE ?
-            ORDER BY category, prodname, prodcode
-            """;
+        String sql = PRODUCT_SELECT + """
+                WHERE 1=1
+                  AND (
+                      p.prodcode LIKE ?
+                      OR p.prodname LIKE ?
+                      OR pc.category_label LIKE ?
+                      OR u.unit_label LIKE ?
+                      OR ps.status_label LIKE ?
+                  )
+                ORDER BY pc.category_label, p.prodname, p.prodcode
+                """;
 
         try (Connection conn = DBConnector.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -65,10 +78,8 @@ public class ProductModel {
         return products;
     }
 
-    // Retrieve one product using its code
     public Product getProduct(String prodCode) throws SQLException {
-
-        String sql = "SELECT * FROM products WHERE prodcode = ?";
+        String sql = PRODUCT_SELECT + " WHERE p.prodcode = ?";
 
         try (Connection conn = DBConnector.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -85,66 +96,72 @@ public class ProductModel {
         return null;
     }
 
-    // Add a new product
     public void addProduct(Product product) throws SQLException {
-
         validateProduct(product);
 
-        String sql = """
-            INSERT INTO products
-            (prodcode, prodname, category, unit,
-             listprc, prodst, regdate)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """;
+        try (Connection conn = DBConnector.getConnection()) {
+            String categoryCode = lookupCode(conn, "product_category",
+                    "category_code", "category_label", product.category);
+            String unitCode = lookupCode(conn, "count_unit",
+                    "unit_code", "unit_label", product.unit);
+            String statusCode = lookupCode(conn, "product_status",
+                    "status_code", "status_label", product.prodState);
 
-        try (Connection conn = DBConnector.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            String sql = """
+                    INSERT INTO products
+                    (prodcode, prodname, category_code, unit_code,
+                     listprc, prod_status_code, regdate)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """;
 
-            setProductParameters(pstmt, product);
-            pstmt.executeUpdate();
-        }
-    }
-
-    // Update an existing product
-    public void updateProduct(Product product) throws SQLException {
-
-        validateProduct(product);
-
-        String sql = """
-            UPDATE products SET
-                prodname = ?,
-                category = ?,
-                unit = ?,
-                listprc = ?,
-                prodst = ?,
-                regdate = ?
-            WHERE prodcode = ?
-            """;
-
-        try (Connection conn = DBConnector.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            pstmt.setString(1, product.prodName);
-            pstmt.setString(2, product.category);
-            pstmt.setString(3, product.unit);
-            pstmt.setBigDecimal(4, product.listPrice);
-            pstmt.setString(5, product.prodState);
-            pstmt.setDate(6, Date.valueOf(product.regDate));
-            pstmt.setString(7, product.prodCode);
-
-            int rows = pstmt.executeUpdate();
-
-            if (rows == 0) {
-                throw new SQLException("Product not found.");
+            try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+                setProductParameters(pstmt, product,
+                        categoryCode, unitCode, statusCode);
+                pstmt.executeUpdate();
             }
         }
     }
 
-    // Delete a product only if it has no placement history
-    public void deleteProduct(String prodCode) throws SQLException {
+    public void updateProduct(Product product) throws SQLException {
+        validateProduct(product);
 
-        String checkSql =
-                "SELECT COUNT(*) FROM placements WHERE prodcode = ?";
+        try (Connection conn = DBConnector.getConnection()) {
+            String categoryCode = lookupCode(conn, "product_category",
+                    "category_code", "category_label", product.category);
+            String unitCode = lookupCode(conn, "count_unit",
+                    "unit_code", "unit_label", product.unit);
+            String statusCode = lookupCode(conn, "product_status",
+                    "status_code", "status_label", product.prodState);
+
+            String sql = """
+                    UPDATE products SET
+                        prodname = ?,
+                        category_code = ?,
+                        unit_code = ?,
+                        listprc = ?,
+                        prod_status_code = ?,
+                        regdate = ?
+                    WHERE prodcode = ?
+                    """;
+
+            try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+                pstmt.setString(1, product.prodName);
+                pstmt.setString(2, categoryCode);
+                pstmt.setString(3, unitCode);
+                pstmt.setBigDecimal(4, product.listPrice);
+                pstmt.setString(5, statusCode);
+                pstmt.setDate(6, Date.valueOf(product.regDate));
+                pstmt.setString(7, product.prodCode);
+
+                if (pstmt.executeUpdate() == 0) {
+                    throw new SQLException("Product not found.");
+                }
+            }
+        }
+    }
+
+    public void deleteProduct(String prodCode) throws SQLException {
+        String checkSql = "SELECT COUNT(*) FROM placements WHERE prodcode = ?";
 
         try (Connection conn = DBConnector.getConnection();
              PreparedStatement check = conn.prepareStatement(checkSql)) {
@@ -154,8 +171,7 @@ public class ProductModel {
             try (ResultSet rs = check.executeQuery()) {
                 if (rs.next() && rs.getInt(1) > 0) {
                     throw new SQLException(
-                        "Cannot delete this product because it has placement history. Discontinue it instead."
-                    );
+                            "Cannot delete this product because it has placement history. Discontinue it instead.");
                 }
             }
         }
@@ -173,31 +189,25 @@ public class ProductModel {
         }
     }
 
-    // Discontinue a product instead of deleting it
     public void discontinueProduct(String prodCode) throws SQLException {
+        try (Connection conn = DBConnector.getConnection()) {
+            String statusCode = lookupCode(conn, "product_status",
+                    "status_code", "status_label", "Discontinued");
+            String sql = "UPDATE products SET prod_status_code = ? WHERE prodcode = ?";
 
-        String sql = """
-            UPDATE products
-            SET prodst = 'Discontinued'
-            WHERE prodcode = ?
-            """;
+            try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+                pstmt.setString(1, statusCode);
+                pstmt.setString(2, prodCode);
 
-        try (Connection conn = DBConnector.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            pstmt.setString(1, prodCode);
-
-            if (pstmt.executeUpdate() == 0) {
-                throw new SQLException("Product not found.");
+                if (pstmt.executeUpdate() == 0) {
+                    throw new SQLException("Product not found.");
+                }
             }
         }
     }
 
-    // Check if changing the unit is allowed
     public boolean hasPlacements(String prodCode) throws SQLException {
-
-        String sql =
-                "SELECT COUNT(*) FROM placements WHERE prodcode = ?";
+        String sql = "SELECT COUNT(*) FROM placements WHERE prodcode = ?";
 
         try (Connection conn = DBConnector.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -210,64 +220,27 @@ public class ProductModel {
         }
     }
 
-    // Retrieve placement references for a selected product
-    public List<Placement> getPlacementsByProduct(String prodCode)
-            throws SQLException {
-
-        List<Placement> placements = new ArrayList<>();
-
-        String sql = """
-            SELECT place_no, delivref, store_no, placedt, qty, refprice
-            FROM placements
-            WHERE prodcode = ?
-            ORDER BY placedt DESC, place_no
-            """;
-
-        try (Connection conn = DBConnector.getConnection();
-            PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            pstmt.setString(1, prodCode);
-
-            try (ResultSet rs = pstmt.executeQuery()) {
-                while (rs.next()) {
-                    placements.add(new Placement(
-                            rs.getString("place_no"),
-                            rs.getString("delivref"),
-                            rs.getString("store_no"),
-                            rs.getDate("placedt").toLocalDate(),
-                            rs.getInt("qty"),
-                            rs.getBigDecimal("refprice")
-                    ));
-                }
-            }
-        }
-
-    return placements;
-}
-
-    // Validate product information
     private void validateProduct(Product product) {
-
         if (product.prodCode == null || product.prodCode.isBlank()
                 || product.prodName == null || product.prodName.isBlank()
-                || product.category == null
-                || product.unit == null
+                || product.category == null || product.category.isBlank()
+                || product.unit == null || product.unit.isBlank()
                 || product.listPrice == null
                 || product.regDate == null
-                || product.prodState == null) {
+                || product.prodState == null || product.prodState.isBlank()) {
 
             throw new IllegalArgumentException(
                     "Please complete all required product fields.");
         }
 
-        if (product.listPrice.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+        if (product.listPrice.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException(
                     "Product price must be greater than zero.");
         }
     }
 
-    // Convert database records into Product objects
     private Product mapProduct(ResultSet rs) throws SQLException {
+        Date regDate = rs.getDate("regdate");
 
         return new Product(
                 rs.getString("prodcode"),
@@ -275,12 +248,48 @@ public class ProductModel {
                 rs.getString("category"),
                 rs.getString("unit"),
                 rs.getBigDecimal("listprc"),
-                rs.getString("prodst"),
-                rs.getDate("regdate").toLocalDate()
+                rs.getString("prod_state"),
+                regDate == null ? null : regDate.toLocalDate()
         );
     }
 
-    // Product data object
+    private void setProductParameters(PreparedStatement pstmt, Product product,
+                                      String categoryCode, String unitCode,
+                                      String statusCode) throws SQLException {
+
+        pstmt.setString(1, product.prodCode);
+        pstmt.setString(2, product.prodName);
+        pstmt.setString(3, categoryCode);
+        pstmt.setString(4, unitCode);
+        pstmt.setBigDecimal(5, product.listPrice);
+        pstmt.setString(6, statusCode);
+        pstmt.setDate(7, Date.valueOf(product.regDate));
+    }
+
+    private static String lookupCode(Connection conn, String table,
+                                     String codeColumn, String labelColumn,
+                                     String label) throws SQLException {
+
+        if (label == null || label.isBlank()) {
+            throw new SQLException("Lookup value is required.");
+        }
+
+        String sql = "SELECT " + codeColumn + " FROM " + table
+                + " WHERE " + labelColumn + " = ?";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, label.trim());
+
+            try (ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getString(1);
+                }
+            }
+        }
+
+        throw new SQLException("Invalid " + labelColumn + ".");
+    }
+
     public static class Product {
 
         public String prodCode;
@@ -293,7 +302,7 @@ public class ProductModel {
 
         public Product(String prodCode, String prodName,
                        String category, String unit,
-                       java.math.BigDecimal listPrice,
+                       BigDecimal listPrice,
                        String prodState,
                        java.time.LocalDate regDate) {
 
@@ -305,43 +314,5 @@ public class ProductModel {
             this.prodState = prodState;
             this.regDate = regDate;
         }
-    }
-
-    public static class Placement {
-
-        public String placeNo;
-        public String deliveryRef;
-        public String storeNo;
-        public java.time.LocalDate placementDate;
-        public int quantity;
-        public java.math.BigDecimal referencePrice;
-
-        public Placement(String placeNo, String deliveryRef,
-                        String storeNo,
-                        java.time.LocalDate placementDate,
-                        int quantity,
-                        java.math.BigDecimal referencePrice) {
-
-            this.placeNo = placeNo;
-            this.deliveryRef = deliveryRef;
-            this.storeNo = storeNo;
-            this.placementDate = placementDate;
-            this.quantity = quantity;
-            this.referencePrice = referencePrice;
-        }
-    }
-
-    // Set parameters when inserting a product
-    private void setProductParameters(
-            PreparedStatement pstmt, Product product)
-            throws SQLException {
-
-        pstmt.setString(1, product.prodCode);
-        pstmt.setString(2, product.prodName);
-        pstmt.setString(3, product.category);
-        pstmt.setString(4, product.unit);
-        pstmt.setBigDecimal(5, product.listPrice);
-        pstmt.setString(6, product.prodState);
-        pstmt.setDate(7, Date.valueOf(product.regDate));
     }
 }

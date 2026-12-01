@@ -1,389 +1,206 @@
-
 package controller;
 
 import model.MovementModel;
+import model.MovementModel.Movement;
+import model.MovementModel.MovementSearch;
+import model.MovementModel.PlacementContext;
 import view.MovementView;
 
-import javax.swing.*;
+import javax.swing.event.ListSelectionEvent;
+import javax.swing.event.ListSelectionListener;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.sql.SQLException;
+import java.time.format.DateTimeParseException;
+import java.util.List;
 
-public class MovementController {
+public class MovementController implements ActionListener, ListSelectionListener {
 
-    private MovementModel model;
-    private MovementView view;
+    private final MovementView view;
+    private final MovementModel model;
 
-    public MovementController() {
-
-        model = new MovementModel();
-        view = new MovementView();
-
-        loadPlacements();
+    public MovementController(MovementView view, MovementModel model) {
+        this.view = view;
+        this.model = model;
+        view.addActionListeners(this);
+        view.addTableSelectionListener(this);
+        view.setUpdateEnabled(false);
         loadMovements();
-
-        view.typeBox.addActionListener(e -> updateFields());
-
-        view.refreshButton.addActionListener(e -> {
-            view.searchField.setText("");
-            view.startDateField.setText("");
-            view.endDateField.setText("");
-            view.searchDateBasis.setSelectedIndex(0);
-
-            loadPlacements();
-            loadMovements();
-        });
-
-        view.clearButton.addActionListener(e -> clearFields());
-        view.addButton.addActionListener(e -> addMovement());
-        view.movementTable.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
-                loadSelectedMovement();
-            }
-        });
-        view.updateButton.addActionListener(e -> updateMovement());
-        view.deleteButton.addActionListener(e -> deleteMovement());
-        view.searchButton.addActionListener(e -> searchMovements());
-
-        updateFields();
-
-        view.setVisible(true);
-    }
-
-    private void loadPlacements() {
-        try {
-            view.placementBox.removeAllItems();
-
-            for (MovementModel.PlacementOption p :
-                    model.getAvailablePlacements()) {
-                view.placementBox.addItem(p);
-            }
-
-        } catch (SQLException e) {
-            JOptionPane.showMessageDialog(view, e.getMessage());
-        }
     }
 
     private void loadMovements() {
         try {
-            view.tableModel.setRowCount(0);
-
-            for (MovementModel.MovementRow m :
-                    model.getAllMovements()) {
-
-                view.tableModel.addRow(new Object[]{
-                        m.moveNo,
-                        m.placeNo,
-                        m.storeName,
-                        m.productName,
-                        m.movementType,
-                        m.eventDate,
-                        m.recordDate,
-                        m.quantity,
-                        m.unit,
-                        m.storeRef,
-                        m.salePrice,
-                        m.saleRef,
-                        m.returnReason,
-                        m.itemCondition,
-                        m.remarks
-                });
-            }
-
+            view.displayMovements(model.searchMovements(new MovementSearch()));
         } catch (SQLException e) {
-            JOptionPane.showMessageDialog(view, e.getMessage());
+            view.showMessage("Unable to load movements: " + e.getMessage());
         }
     }
 
-    private void loadSelectedMovement() {
-        int selectedRow = view.movementTable.getSelectedRow();
-
-        if (selectedRow == -1) {
-            return;
-        }
-
-        int row = view.movementTable.convertRowIndexToModel(selectedRow);
-
-        view.moveNoField.setText(
-                view.tableModel.getValueAt(row, 0).toString()
-        );
-
-        view.eventDateField.setText(
-                view.tableModel.getValueAt(row, 5).toString()
-        );
-
-        view.recordDateField.setText(
-                view.tableModel.getValueAt(row, 6).toString()
-        );
-
-        view.quantityField.setText(
-                view.tableModel.getValueAt(row, 7).toString()
-        );
-
-        view.storeRefField.setText(
-                view.tableModel.getValueAt(row, 9).toString()
-        );
-
-        view.typeBox.setSelectedItem(
-                view.tableModel.getValueAt(row, 4).toString()
-        );
-
-        String salePrice = view.tableModel.getValueAt(row, 10).toString();
-        view.salePriceField.setText(
-                salePrice.equals("null") ? "" : salePrice
-        );
-
-        Object saleRef = view.tableModel.getValueAt(row, 11);
-        view.saleRefField.setText(
-                saleRef == null ? "" : saleRef.toString()
-        );
-
-        Object returnReason = view.tableModel.getValueAt(row, 12);
-        if (returnReason != null) {
-            view.returnReasonBox.setSelectedItem(returnReason.toString());
-        }
-
-        Object itemCondition = view.tableModel.getValueAt(row, 13);
-        if (itemCondition != null) {
-            view.itemConditionBox.setSelectedItem(itemCondition.toString());
-        }
-
-        Object remarks = view.tableModel.getValueAt(row, 14);
-        view.remarksArea.setText(
-                remarks == null ? "" : remarks.toString()
-        );
-
-        String placeNo = view.tableModel.getValueAt(row, 1).toString();
-
-        for (int i = 0; i < view.placementBox.getItemCount(); i++) {
-            MovementModel.PlacementOption option =
-                    (MovementModel.PlacementOption) view.placementBox.getItemAt(i);
-
-            if (option.placeNo.equals(placeNo)) {
-                view.placementBox.setSelectedIndex(i);
-                break;
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        switch (e.getActionCommand()) {
+            case "FindPlacement" -> findPlacement();
+            case "Add" -> addMovement();
+            case "Update" -> updateMovement();
+            case "Delete" -> deleteMovement();
+            case "Search" -> searchMovements();
+            case "Refresh" -> {
+                loadMovements();
+                view.clearFields();
+                view.setUpdateEnabled(false);
+                view.setAddEnabled(true);
             }
+            case "Clear" -> {
+                view.clearFields();
+                view.setUpdateEnabled(false);
+                view.setAddEnabled(true);
+            }
+            case "Back" -> view.dispose();
+            default -> { }
         }
     }
 
-    private void updateFields() {
-        boolean isSale =
-                "Sale".equals(view.typeBox.getSelectedItem());
-
-        view.salePriceField.setEnabled(isSale);
-        view.saleRefField.setEnabled(isSale);
-
-        view.returnReasonBox.setEnabled(!isSale);
-        view.itemConditionBox.setEnabled(!isSale);
+    private void findPlacement() {
+        try {
+            String keyword = view.promptPlacementKeyword();
+            if (keyword == null) return;
+            List<PlacementContext> placements = model.searchPlacements(keyword);
+            if (placements.isEmpty()) {
+                view.showMessage("No placements found.");
+                return;
+            }
+            PlacementContext selected = view.choosePlacement(placements);
+            if (selected != null) {
+                PlacementContext fresh = model.getPlacement(selected.placeNo);
+                view.setPlacementInfo(fresh != null ? fresh : selected);
+            }
+        } catch (SQLException ex) {
+            view.showMessage("Unable to search placements: " + ex.getMessage());
+        }
     }
-
-    private void clearFields() {
-        view.movementTable.clearSelection();
-        view.moveNoField.setText("");
-        view.eventDateField.setText("");
-        view.recordDateField.setText("");
-        view.quantityField.setText("");
-        view.storeRefField.setText("");
-        view.salePriceField.setText("");
-        view.saleRefField.setText("");
-        view.remarksArea.setText("");
-
-        view.typeBox.setSelectedIndex(0);
-        view.returnReasonBox.setSelectedIndex(0);
-        view.itemConditionBox.setSelectedIndex(0);
-        view.placementBox.setSelectedIndex(-1);
-
-        updateFields();
-    }
-
 
     private void addMovement() {
         try {
-            MovementModel.PlacementOption selected =
-                    (MovementModel.PlacementOption) view.placementBox.getSelectedItem();
-
-            if (selected == null) {
-                JOptionPane.showMessageDialog(view,
-                        "Please select a placement.");
+            Movement movement = view.getMovementInput();
+            PlacementContext placement = model.getPlacement(movement.placeNo);
+            if (placement == null) {
+                view.showMessage("Placement not found.");
                 return;
             }
-
-            String movementType =
-                    (String) view.typeBox.getSelectedItem();
-
-            model.addMovement(
-                    view.moveNoField.getText().trim(),
-                    selected.placeNo,
-                    movementType,
-                    view.eventDateField.getText().trim(),
-                    view.recordDateField.getText().trim(),
-                    view.quantityField.getText().trim(),
-                    view.storeRefField.getText().trim(),
-                    view.salePriceField.getText().trim(),
-                    view.saleRefField.getText().trim(),
-                    (String) view.returnReasonBox.getSelectedItem(),
-                    (String) view.itemConditionBox.getSelectedItem(),
-                    view.remarksArea.getText().trim()
-            );
-
-            JOptionPane.showMessageDialog(view,
-                    movementType + " recorded successfully!");
-
-            clearFields();
-            loadPlacements();
+            MovementModel.validate(movement, placement);
+            model.createMovement(movement);
+            view.showMessage("Movement successfully recorded!");
+            view.clearFields();
+            view.setUpdateEnabled(false);
+            view.setAddEnabled(true);
             loadMovements();
-
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(view,
-                    e.getMessage(),
-                    "Movement Error",
-                    JOptionPane.ERROR_MESSAGE);
+        } catch (DateTimeParseException ex) {
+            view.showMessage("Invalid date or number format. Use YYYY-MM-DD and valid numbers.");
+        } catch (NumberFormatException ex) {
+            view.showMessage("Invalid number format for quantity or price.");
+        } catch (IllegalArgumentException | SQLException ex) {
+            view.showMessage("Unable to record movement: " + ex.getMessage());
         }
     }
 
     private void updateMovement() {
         try {
-            MovementModel.PlacementOption selected =
-                    (MovementModel.PlacementOption)
-                            view.placementBox.getSelectedItem();
-
-            if (selected == null) {
-                JOptionPane.showMessageDialog(view,
-                        "Please select a placement.");
+            Movement movement = view.getMovementInput();
+            Movement existing = model.getMovement(movement.moveNo);
+            if (existing == null) {
+                view.showMessage("Movement not found.");
                 return;
             }
-
-            String moveNo = view.moveNoField.getText().trim();
-
-            if (moveNo.isBlank()) {
-                JOptionPane.showMessageDialog(view,
-                        "Select a movement from the table first.");
+            int allocations = model.countReceiptAllocations(movement.moveNo);
+            if (allocations > 0) {
+                boolean settledChanged = !same(movement.placeNo, existing.placeNo)
+                        || !same(movement.movementType, existing.movementType)
+                        || movement.quantity != existing.quantity
+                        || !sameMoney(movement.salePrice, existing.salePrice);
+                if (settledChanged) {
+                    view.showMessage("Cannot change placement, kind, quantity, or sale price while receipt allocations exist.");
+                    return;
+                }
+            }
+            PlacementContext placement = model.getPlacement(movement.placeNo);
+            if (placement == null) {
+                view.showMessage("Placement not found.");
                 return;
             }
-
-            String movementType =
-                    (String) view.typeBox.getSelectedItem();
-
-            model.updateMovement(
-                    moveNo,
-                    selected.placeNo,
-                    movementType,
-                    view.eventDateField.getText().trim(),
-                    view.recordDateField.getText().trim(),
-                    view.quantityField.getText().trim(),
-                    view.storeRefField.getText().trim(),
-                    view.salePriceField.getText().trim(),
-                    view.saleRefField.getText().trim(),
-                    (String) view.returnReasonBox.getSelectedItem(),
-                    (String) view.itemConditionBox.getSelectedItem(),
-                    view.remarksArea.getText().trim()
-            );
-
-            JOptionPane.showMessageDialog(view,
-                    "Movement updated successfully!");
-
-            clearFields();
-            loadPlacements();
+            MovementModel.validate(movement, placement);
+            model.updateMovement(movement);
+            view.showMessage("Movement successfully updated!");
+            view.clearFields();
+            view.setUpdateEnabled(false);
+            view.setAddEnabled(true);
             loadMovements();
-
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(view,
-                    e.getMessage(),
-                    "Update Error",
-                    JOptionPane.ERROR_MESSAGE);
+        } catch (DateTimeParseException ex) {
+            view.showMessage("Invalid date or number format. Use YYYY-MM-DD and valid numbers.");
+        } catch (NumberFormatException ex) {
+            view.showMessage("Invalid number format for quantity or price.");
+        } catch (IllegalArgumentException | SQLException ex) {
+            view.showMessage("Unable to update movement: " + ex.getMessage());
         }
     }
 
     private void deleteMovement() {
+        String moveNo = view.getSelectedMoveNo();
+        if (moveNo == null) {
+            view.showMessage("Please select a movement first.");
+            return;
+        }
+        if (!view.confirmDelete()) return;
         try {
-            String moveNo = view.moveNoField.getText().trim();
-
-            if (moveNo.isBlank()) {
-                JOptionPane.showMessageDialog(view,
-                        "Select a movement from the table first.");
-                return;
-            }
-
-            int confirmation = JOptionPane.showConfirmDialog(
-                    view,
-                    "Are you sure you want to delete movement "
-                            + moveNo + "?",
-                    "Confirm Deletion",
-                    JOptionPane.YES_NO_OPTION,
-                    JOptionPane.WARNING_MESSAGE
-            );
-
-            if (confirmation != JOptionPane.YES_OPTION) {
-                return;
-            }
-
             model.deleteMovement(moveNo);
-
-            JOptionPane.showMessageDialog(view,
-                    "Movement deleted successfully!");
-
-            clearFields();
-            loadPlacements();
+            view.showMessage("Movement successfully deleted!");
+            view.clearFields();
+            view.setUpdateEnabled(false);
+            view.setAddEnabled(true);
             loadMovements();
-
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(view,
-                    e.getMessage(),
-                    "Delete Error",
-                    JOptionPane.ERROR_MESSAGE);
+        } catch (SQLException ex) {
+            view.showMessage("Unable to delete movement: " + ex.getMessage());
         }
     }
-
 
     private void searchMovements() {
         try {
-            String keyword = view.searchField.getText().trim();
-
-            String dateBasis =
-                    (String) view.searchDateBasis.getSelectedItem();
-
-            String startDate = view.startDateField.getText().trim();
-            String endDate = view.endDateField.getText().trim();
-
-            java.util.List<MovementModel.MovementRow> results =
-                    model.searchMovements(
-                            keyword, dateBasis, startDate, endDate
-                    );
-
-            view.tableModel.setRowCount(0);
-
-            for (MovementModel.MovementRow m : results) {
-                view.tableModel.addRow(new Object[]{
-                        m.moveNo,
-                        m.placeNo,
-                        m.storeName,
-                        m.productName,
-                        m.movementType,
-                        m.eventDate,
-                        m.recordDate,
-                        m.quantity,
-                        m.unit,
-                        m.storeRef,
-                        m.salePrice,
-                        m.saleRef,
-                        m.returnReason,
-                        m.itemCondition,
-                        m.remarks
-                });
-            }
-
+            MovementSearch criteria = new MovementSearch();
+            criteria.keyword = view.getSearchKeyword();
+            List<Movement> results = model.searchMovements(criteria);
             if (results.isEmpty()) {
-                JOptionPane.showMessageDialog(
-                        view, "No matching movements found."
-                );
+                view.showMessage("No movements matched the search.");
             }
-
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(
-                    view,
-                    e.getMessage(),
-                    "Search Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
+            view.displayMovements(results);
+        } catch (SQLException ex) {
+            view.showMessage("Search failed: " + ex.getMessage());
         }
     }
 
+    @Override
+    public void valueChanged(ListSelectionEvent e) {
+        if (e.getValueIsAdjusting()) return;
+        String moveNo = view.getSelectedMoveNo();
+        if (moveNo == null) return;
+        try {
+            Movement movement = model.getMovement(moveNo);
+            if (movement != null) {
+                view.setMovementFields(movement);
+                PlacementContext placement = model.getPlacement(movement.placeNo);
+                view.setPlacementInfo(placement);
+                view.setUpdateEnabled(true);
+                view.setAddEnabled(false);
+            }
+        } catch (SQLException ex) {
+            view.showMessage("Unable to retrieve movement: " + ex.getMessage());
+        }
+    }
+
+    private static boolean same(String a, String b) {
+        return (a == null ? "" : a.trim()).equals(b == null ? "" : b.trim());
+    }
+
+    private static boolean sameMoney(java.math.BigDecimal a, java.math.BigDecimal b) {
+        if (a == null || b == null) return a == b;
+        return a.compareTo(b) == 0;
+    }
 }

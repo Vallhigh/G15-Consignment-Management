@@ -1,29 +1,26 @@
-
 package util;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 
-public class DBConnector {
+public final class DBConnector {
+    private static final String URL = setting("g15.db.url", "G15_DB_URL",
+            "jdbc:mysql://localhost:3306/G15_consign_v2");
+    private static final String USER = setting("g15.db.user", "G15_DB_USER", "root");
+    private static final String PASSWORD = setting("g15.db.password", "G15_DB_PASSWORD", "");
 
-    private static final String URL =
-            "jdbc:mysql://localhost:3306/G15_consign";
-
-    private static final String USER = "root";
-
-    // Gets your MySQL password from your computer's environment variable
-    private static final String PASSWORD =
-            System.getenv("MYSQL_PASSWORD");
+    private DBConnector() { }
 
     public static Connection getConnection() throws SQLException {
-
-        if (PASSWORD == null || PASSWORD.isEmpty()) {
-            throw new SQLException(
-                    "MYSQL_PASSWORD environment variable is not set."
-            );
-        }
-
         return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+
+    private static String setting(String property, String environment, String fallback) {
+        String value = System.getProperty(property);
+        if (value == null || value.isBlank()) {
+            value = System.getenv(environment);
+        }
+        return value == null || value.isBlank() ? fallback : value;
     }
 }

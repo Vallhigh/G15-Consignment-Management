@@ -11,121 +11,158 @@ import java.util.List;
 
 public class Report1View extends JFrame {
 
-    private JTextField startDateField;
-    private JTextField endDateField;
-    private JTextField storeField;
-    private JTextField cityField;
-    private JTextField minimumLinesField;
+    private final JTextField startDateField =
+            new JTextField("2024-11-01");
 
-    private JComboBox<String> statusBox;
+    private final JTextField endDateField =
+            new JTextField("2026-10-31");
 
-    private JButton generateButton;
-    private JButton clearButton;
-    private JButton backButton;
+    private final JTextField storeField =
+            new JTextField();
 
-    private JTable reportTable;
-    private DefaultTableModel tableModel;
+    private final JTextField cityField =
+            new JTextField();
+
+    private final JTextField minimumLinesField =
+            new JTextField("0");
+
+    private final JComboBox<String> statusBox =
+            new JComboBox<>(new String[]{
+                    "All",
+                    "Active",
+                    "OnHold",
+                    "Closed"
+            });
+
+    private final JButton generateButton =
+            new JButton("Generate Report");
+
+    private final JButton clearButton =
+            new JButton("Clear Filters");
+
+    private final JButton backButton =
+            new JButton("Back");
+
+    private final DefaultTableModel tableModel =
+            new DefaultTableModel(
+                    new String[]{
+                            "Store No.",
+                            "Store Name",
+                            "Current City",
+                            "Current State",
+                            "Placement Lines",
+                            "Delivery Documents",
+                            "Distinct Products"
+                    },
+                    0
+            ) {
+                @Override
+                public boolean isCellEditable(
+                        int row, int column) {
+                    return false;
+                }
+            };
+
+    private final JTable table =
+            new JTable(tableModel);
 
     public Report1View() {
-        setTitle("Report 1 - Store Placement Participation");
-        setSize(1100, 650);
+
+        setTitle(
+                "Report 1 - Store Placement Participation");
+
+        setSize(1150, 680);
         setLocationRelativeTo(null);
-        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+
         setLayout(new BorderLayout(10, 10));
 
         JLabel title = new JLabel(
                 "STORE PLACEMENT PARTICIPATION",
                 SwingConstants.CENTER
         );
-        title.setFont(new Font("Arial", Font.BOLD, 22));
-        title.setBorder(BorderFactory.createEmptyBorder(15, 10, 10, 10));
+
+        title.setFont(
+                new Font("Arial", Font.BOLD, 20));
+
+        title.setBorder(
+                BorderFactory.createEmptyBorder(
+                        14, 8, 8, 8));
 
         add(title, BorderLayout.NORTH);
 
-        JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(10, 15, 15, 15));
+        JPanel content =
+                new JPanel(new BorderLayout(10, 10));
 
-        JPanel filterPanel = new JPanel(new GridLayout(0, 4, 10, 10));
-        filterPanel.setBorder(BorderFactory.createTitledBorder("Report Filters"));
+        content.setBorder(
+                BorderFactory.createEmptyBorder(
+                        8, 14, 14, 14));
 
-        startDateField = new JTextField("2024-11-01");
-        endDateField = new JTextField("2026-10-31");
-        storeField = new JTextField();
-        cityField = new JTextField();
-        minimumLinesField = new JTextField("0");
+        JPanel filters =
+                new JPanel(new GridLayout(0, 4, 8, 8));
 
-        statusBox = new JComboBox<>(
-                new String[]{"All", "Active", "OnHold", "Closed"}
+        filters.setBorder(
+                BorderFactory.createTitledBorder(
+                        "Report Filters"));
+
+        filters.add(
+                new JLabel("Start Placement Date (YYYY-MM-DD):"));
+        filters.add(startDateField);
+
+        filters.add(
+                new JLabel("End Placement Date (YYYY-MM-DD):"));
+        filters.add(endDateField);
+
+        filters.add(
+                new JLabel("Store No. (optional):"));
+        filters.add(storeField);
+
+        filters.add(
+                new JLabel("Current City (optional):"));
+        filters.add(cityField);
+
+        filters.add(
+                new JLabel("Current Store State:"));
+        filters.add(statusBox);
+
+        filters.add(
+                new JLabel("Minimum Placement Lines:"));
+        filters.add(minimumLinesField);
+
+        filters.add(generateButton);
+        filters.add(clearButton);
+        filters.add(backButton);
+
+        content.add(filters, BorderLayout.NORTH);
+
+        table.setRowHeight(25);
+        table.setAutoCreateRowSorter(true);
+
+        content.add(
+                new JScrollPane(table),
+                BorderLayout.CENTER);
+
+        JLabel note = new JLabel(
+                "<html>Member 1 | Date basis: delivery/placement date, inclusive. " +
+                "Stores registered on or before the selected end date are eligible. " +
+                "A minimum of zero retains stores with no qualifying placement activity. " +
+                "Delivery documents are counted distinctly even when they contain multiple product lines. " +
+                "Current store state does not establish the state on earlier delivery dates. " +
+                "These counts are not sales, receipts, or current stock balances.</html>"
         );
 
-        filterPanel.add(new JLabel("Start Date (YYYY-MM-DD):"));
-        filterPanel.add(startDateField);
+        note.setBorder(
+                BorderFactory.createEmptyBorder(
+                        6, 4, 2, 4));
 
-        filterPanel.add(new JLabel("End Date (YYYY-MM-DD):"));
-        filterPanel.add(endDateField);
+        content.add(note, BorderLayout.SOUTH);
 
-        filterPanel.add(new JLabel("Store Number (optional):"));
-        filterPanel.add(storeField);
-
-        filterPanel.add(new JLabel("City (optional):"));
-        filterPanel.add(cityField);
-
-        filterPanel.add(new JLabel("Current Store Status:"));
-        filterPanel.add(statusBox);
-
-        filterPanel.add(new JLabel("Minimum Placement Lines:"));
-        filterPanel.add(minimumLinesField);
-
-        generateButton = new JButton("Generate Report");
-        clearButton = new JButton("Clear Filters");
-        backButton = new JButton("Back");
-
-        filterPanel.add(generateButton);
-        filterPanel.add(clearButton);
-        filterPanel.add(backButton);
-
-        mainPanel.add(filterPanel, BorderLayout.NORTH);
-
-        String[] columns = {
-                "Store No.",
-                "Store Name",
-                "City",
-                "Current Status",
-                "Placement Lines",
-                "Delivery Documents",
-                "Distinct Products"
-        };
-
-        tableModel = new DefaultTableModel(columns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-
-        reportTable = new JTable(tableModel);
-        reportTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        reportTable.setRowHeight(26);
-
-        reportTable.getColumnModel().getColumn(0).setPreferredWidth(90);
-        reportTable.getColumnModel().getColumn(1).setPreferredWidth(180);
-        reportTable.getColumnModel().getColumn(2).setPreferredWidth(150);
-        reportTable.getColumnModel().getColumn(3).setPreferredWidth(120);
-        reportTable.getColumnModel().getColumn(4).setPreferredWidth(140);
-        reportTable.getColumnModel().getColumn(5).setPreferredWidth(160);
-        reportTable.getColumnModel().getColumn(6).setPreferredWidth(150);
-
-        JScrollPane scrollPane = new JScrollPane(reportTable);
-        scrollPane.setBorder(
-                BorderFactory.createTitledBorder("Report Results")
-        );
-
-        mainPanel.add(scrollPane, BorderLayout.CENTER);
-
-        add(mainPanel, BorderLayout.CENTER);
+        add(content, BorderLayout.CENTER);
     }
 
-    public void addActionListeners(ActionListener listener) {
+    public void addActionListeners(
+            ActionListener listener) {
+
         generateButton.setActionCommand("Generate");
         clearButton.setActionCommand("Clear");
         backButton.setActionCommand("Back");
@@ -143,33 +180,35 @@ public class Report1View extends JFrame {
         return endDateField.getText().trim();
     }
 
-    public String getStoreNumber() {
+    public String getStoreNo() {
         return storeField.getText().trim();
     }
 
-    public String getCity() {
+    public String getCityName() {
         return cityField.getText().trim();
     }
 
-    public String getStatus() {
-        String status = (String) statusBox.getSelectedItem();
-        return "All".equals(status) ? "" : status;
+    public String getStoreStatus() {
+        return (String) statusBox.getSelectedItem();
     }
 
     public String getMinimumLines() {
         return minimumLinesField.getText().trim();
     }
 
-    public void displayResults(List<ReportRow> results) {
+    public void displayResults(
+            List<ReportRow> rows) {
+
         tableModel.setRowCount(0);
 
-        for (ReportRow row : results) {
+        for (ReportRow row : rows) {
+
             tableModel.addRow(new Object[]{
                     row.storeNo,
                     row.storeName,
                     row.cityName,
-                    row.status,
-                    row.placementLines,
+                    row.storeStatus,
+                    row.placementLineCount,
                     row.deliveryCount,
                     row.productCount
             });
@@ -177,17 +216,27 @@ public class Report1View extends JFrame {
     }
 
     public void clearFilters() {
+
         startDateField.setText("2024-11-01");
         endDateField.setText("2026-10-31");
+
         storeField.setText("");
         cityField.setText("");
-        minimumLinesField.setText("0");
+
         statusBox.setSelectedItem("All");
+
+        minimumLinesField.setText("0");
+
         tableModel.setRowCount(0);
     }
 
     public void showMessage(String message) {
-        JOptionPane.showMessageDialog(this, message);
+
+        JOptionPane.showMessageDialog(
+                this,
+                message,
+                "Report 1",
+                JOptionPane.INFORMATION_MESSAGE
+        );
     }
 }
-

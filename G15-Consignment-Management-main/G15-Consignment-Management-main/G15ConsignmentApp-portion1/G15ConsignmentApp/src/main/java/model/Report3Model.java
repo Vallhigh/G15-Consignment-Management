@@ -1,18 +1,14 @@
+
 package model;
 
+import util.DBConnector;
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import util.DBConnector;
 
 public class Report3Model {
-    public static final String[] CATEGORIES = {"Stationery", "Homeware", "Accessories", "Giftware"};
 
     public static class ReportRow {
         public final String storeNo;
@@ -24,8 +20,16 @@ public class Report3Model {
         public final int quantitySold;
         public final BigDecimal grossSales;
 
-        public ReportRow(String storeNo, String storeName, String productCode, String productName,
-                         String unit, int saleCount, int quantitySold, BigDecimal grossSales) {
+        public ReportRow(
+                String storeNo,
+                String storeName,
+                String productCode,
+                String productName,
+                String unit,
+                int saleCount,
+                int quantitySold,
+                BigDecimal grossSales) {
+
             this.storeNo = storeNo;
             this.storeName = storeName;
             this.productCode = productCode;
@@ -37,86 +41,125 @@ public class Report3Model {
         }
     }
 
-    public List<ReportRow> generateReport(LocalDate startDate, LocalDate endDate, String storeNo,
-                                          String productCode, String category,
-                                          BigDecimal minimumGrossSales) throws SQLException {
+    public List<ReportRow> generateReport(
+            LocalDate startDate,
+            LocalDate endDate,
+            String storeNo,
+            String productCode,
+            String category,
+            BigDecimal minimumGrossSales) throws SQLException {
+
         if (startDate == null || endDate == null) {
-            throw new IllegalArgumentException("Both dates are required.");
+            throw new IllegalArgumentException(
+                    "Both start and end dates are required.");
         }
+
         if (startDate.isAfter(endDate)) {
-            throw new IllegalArgumentException("Start date cannot be after end date.");
+            throw new IllegalArgumentException(
+                    "Start date cannot be after end date.");
         }
-        BigDecimal minimum = minimumGrossSales == null ? BigDecimal.ZERO : minimumGrossSales;
-        if (minimum.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Minimum gross sales cannot be negative.");
+
+        BigDecimal minimum = minimumGrossSales == null
+                ? BigDecimal.ZERO : minimumGrossSales;
+
+        if (minimum.signum() < 0) {
+            throw new IllegalArgumentException(
+                    "Minimum gross sales cannot be negative.");
         }
 
         StringBuilder sql = new StringBuilder("""
-                SELECT
-                    s.store_no,
-                    s.storname,
-                    p.prodcode,
-                    pr.prodname,
-                    pr.unit,
-                    COUNT(*) AS sale_count,
-                    SUM(m.qty) AS quantity_sold,
-                    SUM(m.qty * m.saleprc) AS gross_sales
-                FROM movements m
-                JOIN placements p ON p.place_no = m.place_no
-                JOIN stores s ON s.store_no = p.store_no
-                JOIN products pr ON pr.prodcode = p.prodcode
-                WHERE m.movetype = 'Sale'
-                  AND m.eventdt BETWEEN ? AND ?
-                """);
+            SELECT
+                st.store_no,
+                st.storname,
+                p.prodcode,
+                pr.prodname,
+                pr.unit,
+                COUNT(*) AS sale_count,
+                SUM(m.qty) AS quantity_sold,
+                SUM(m.qty * sa.saleprc) AS gross_sales
+            FROM movements m
+            INNER JOIN sales sa
+                ON sa.move_no = m.move_no
+            INNER JOIN placements p
+                ON p.place_no = m.place_no
+            INNER JOIN deliveries d
+                ON d.delivref = p.delivref
+            INNER JOIN stores st
+                ON st.store_no = d.store_no
+            INNER JOIN products pr
+                ON pr.prodcode = p.prodcode
+            WHERE m.movetype = 'Sale'
+              AND m.eventdt >= ?
+              AND m.eventdt < DATE_ADD(?, INTERVAL 1 DAY)
+            """);
 
-        List<Object> parameters = new ArrayList<>();
-        parameters.add(Date.valueOf(startDate));
-        parameters.add(Date.valueOf(endDate));
+        List<Object> params = new ArrayList<>();
+
+        params.add(Date.valueOf(startDate));
+        params.add(Date.valueOf(endDate));
 
         if (hasText(storeNo)) {
-            sql.append(" AND s.store_no = ?");
-            parameters.add(storeNo.trim());
+            sql.append(" AND st.store_no = ?");
+            params.add(storeNo.trim());
         }
+
         if (hasText(productCode)) {
             sql.append(" AND p.prodcode = ?");
-            parameters.add(productCode.trim());
+            params.add(productCode.trim());
         }
+
         if (hasText(category)) {
             sql.append(" AND pr.category = ?");
-            parameters.add(category.trim());
+            params.add(category.trim());
         }
 
         sql.append("""
-                GROUP BY s.store_no, s.storname, p.prodcode, pr.prodname, pr.unit
-                HAVING SUM(m.qty * m.saleprc) >= ?
-                ORDER BY gross_sales DESC, s.store_no ASC, p.prodcode ASC
-                """);
-        parameters.add(minimum);
+            GROUP BY
+                st.store_no,
+                st.storname,
+                p.prodcode,
+                pr.prodname,
+                pr.unit
+            HAVING SUM(m.qty * sa.saleprc) >= ?
+            ORDER BY
+                gross_sales DESC,
+                st.store_no ASC,
+                p.prodcode ASC
+            """);
 
-        List<ReportRow> results = new ArrayList<>();
-        try (Connection connection = DBConnector.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql.toString())) {
-            for (int i = 0; i < parameters.size(); i++) {
-                statement.setObject(i + 1, parameters.get(i));
+        params.add(minimum);
+
+        List<ReportRow> rows = new ArrayList<>();
+
+        try (Connection con = DBConnector.getConnection();
+             PreparedStatement ps =
+                     con.prepareStatement(sql.toString())) {
+
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
             }
-            try (ResultSet resultSet = statement.executeQuery()) {
-                while (resultSet.next()) {
-                    results.add(new ReportRow(
-                            resultSet.getString("store_no"),
-                            resultSet.getString("storname"),
-                            resultSet.getString("prodcode"),
-                            resultSet.getString("prodname"),
-                            resultSet.getString("unit"),
-                            resultSet.getInt("sale_count"),
-                            resultSet.getInt("quantity_sold"),
-                            resultSet.getBigDecimal("gross_sales")));
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                while (rs.next()) {
+                    rows.add(new ReportRow(
+                            rs.getString("store_no"),
+                            rs.getString("storname"),
+                            rs.getString("prodcode"),
+                            rs.getString("prodname"),
+                            rs.getString("unit"),
+                            rs.getInt("sale_count"),
+                            rs.getInt("quantity_sold"),
+                            rs.getBigDecimal("gross_sales")
+                    ));
                 }
             }
         }
-        return results;
+
+        return rows;
     }
 
-    private static boolean hasText(String value) {
+    private boolean hasText(String value) {
         return value != null && !value.trim().isEmpty();
     }
 }
